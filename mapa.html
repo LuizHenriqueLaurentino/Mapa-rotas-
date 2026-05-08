@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Mapa com Rotas</title>
+
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --border: #2a2d3a;
+      --accent: #4ade80;
+      --accent2: #22d3ee;
+      --text: #e2e8f0;
+      --muted: #64748b;
+      --danger: #f87171;
+    }
+
+    body {
+      font-family: 'IBM Plex Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    nav {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 2rem;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    nav .logo {
+      font-family: 'IBM Plex Mono', monospace;
+      font-weight: 600;
+      font-size: 1rem;
+      letter-spacing: 0.05em;
+      color: var(--accent);
+    }
+
+    nav .logo span {
+      color: var(--muted);
+      font-weight: 400;
+    }
+
+    nav .nav-info {
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-family: 'IBM Plex Mono', monospace;
+    }
+
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 0;
+    }
+
+    .sidebar {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+      overflow-y: auto;
+    }
+
+    .sidebar h2 {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+
+    .field-group label {
+      font-size: 0.75rem;
+      font-weight: 500;
+      color: var(--muted);
+      font-family: 'IBM Plex Mono', monospace;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .field-group label .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 6px;
+    }
+
+    .dot-start { background: var(--accent); }
+    .dot-end   { background: var(--danger); }
+
+    .field-group input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.6rem 0.8rem;
+      color: var(--text);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 0.82rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .field-group input:focus {
+      border-color: var(--accent);
+    }
+
+    .field-group input::placeholder { color: var(--muted); }
+
+    .hint {
+      font-size: 0.7rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 0.7rem;
+      border: none;
+      border-radius: 6px;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+      letter-spacing: 0.04em;
+    }
+
+    .btn:active { transform: scale(0.98); }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #0f1117;
+    }
+
+    .btn-secondary {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+
+    .btn:hover { opacity: 0.88; }
+
+    .status-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.75rem 1rem;
+      font-size: 0.78rem;
+      font-family: 'IBM Plex Mono', monospace;
+      color: var(--muted);
+      line-height: 1.6;
+      min-height: 56px;
+    }
+
+    .status-box.ok    { border-color: var(--accent);  color: var(--accent); }
+    .status-box.error { border-color: var(--danger);  color: var(--danger); }
+    .status-box.info  { border-color: var(--accent2); color: var(--accent2); }
+
+    .info-block {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.75rem 1rem;
+      display: none;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+
+    .info-block.visible { display: flex; }
+
+    .info-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      font-family: 'IBM Plex Mono', monospace;
+    }
+
+    .info-row .label { color: var(--muted); }
+    .info-row .value { color: var(--text); font-weight: 500; }
+
+    #map-container {
+      position: relative;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      min-height: 500px;
+    }
+
+    .map-badge {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 1000;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.35rem 0.65rem;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 0.68rem;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    footer {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 0.9rem 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    footer p {
+      font-size: 0.72rem;
+      color: var(--muted);
+      font-family: 'IBM Plex Mono', monospace;
+    }
+
+    footer a {
+      color: var(--accent2);
+      text-decoration: none;
+    }
+
+    .leaflet-popup-content-wrapper {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 0.78rem;
+    }
+
+    .leaflet-popup-tip { background: var(--surface); }
+    .leaflet-popup-close-button { color: var(--muted) !important; }
+
+    @media (max-width: 700px) {
+      main { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+      .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+
+<nav>
+  <div class="logo">mapa<span>.route</span></div>
+  <div class="nav-info">Leaflet + OpenStreetMap + OSRM</div>
+</nav>
+
+<main>
+  <aside class="sidebar">
+    <h2>Definir Rota</h2>
+
+    <div class="field-group">
+      <label><span class="dot dot-start"></span>Ponto de Inicio</label>
+      <input type="text" id="lat-start" placeholder="Latitude  ex: -16.3281" />
+      <input type="text" id="lng-start" placeholder="Longitude ex: -48.9529" style="margin-top:6px"/>
+      <p class="hint">Ou clique no mapa para definir o inicio</p>
+    </div>
+
+    <div class="field-group">
+      <label><span class="dot dot-end"></span>Ponto Final</label>
+      <input type="text" id="lat-end" placeholder="Latitude  ex: -16.3400" />
+      <input type="text" id="lng-end" placeholder="Longitude ex: -48.9700" style="margin-top:6px"/>
+      <p class="hint">Ou clique no mapa para definir o fim</p>
+    </div>
+
+    <button class="btn btn-primary" id="btn-route">Calcular Rota</button>
+    <button class="btn btn-secondary" id="btn-clear">Limpar Mapa</button>
+
+    <div class="status-box" id="status">Aguardando pontos de rota...</div>
+
+    <div class="info-block" id="route-info">
+      <div class="info-row">
+        <span class="label">Distancia</span>
+        <span class="value" id="info-dist">--</span>
+      </div>
+      <div class="info-row">
+        <span class="label">Tempo estimado</span>
+        <span class="value" id="info-time">--</span>
+      </div>
+    </div>
+
+    <p class="hint" style="margin-top:auto">
+      Modo de clique no mapa: primeiro clique define o inicio, segundo clique define o fim.
+      Clique em Calcular Rota para tracar o caminho.
+    </p>
+  </aside>
+
+  <div id="map-container">
+    <div id="map"></div>
+    <div class="map-badge">OpenStreetMap</div>
+  </div>
+</main>
+
+<footer>
+  <p>Atividade Semana 14 - Desenvolvimento Web Front-End</p>
+  <p>API: <a href="https://leafletjs.com" target="_blank">Leaflet</a> + <a href="https://www.openstreetmap.org" target="_blank">OpenStreetMap</a> + <a href="https://project-osrm.org" target="_blank">OSRM</a></p>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+  const map = L.map('map').setView([-16.3281, -48.9529], 13);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: 'OpenStreetMap contributors',
+    maxZoom: 19
+  }).addTo(map);
+
+  const iconStart = L.divIcon({
+    className: '',
+    html: `<div style="width:14px;height:14px;border-radius:50%;background:#4ade80;border:2px solid #0f1117;box-shadow:0 0 0 2px #4ade80"></div>`,
+    iconSize: [14, 14],
+    iconAnchor: [7, 7]
+  });
+
+  const iconEnd = L.divIcon({
+    className: '',
+    html: `<div style="width:14px;height:14px;border-radius:50%;background:#f87171;border:2px solid #0f1117;box-shadow:0 0 0 2px #f87171"></div>`,
+    iconSize: [14, 14],
+    iconAnchor: [7, 7]
+  });
+
+  let markerStart = null;
+  let markerEnd   = null;
+  let routeLine   = null;
+  let clickStep   = 'start';
+
+  function setStatus(msg, type = '') {
+    const el = document.getElementById('status');
+    el.textContent = msg;
+    el.className = 'status-box ' + type;
+  }
+
+  function placeMarker(latlng, type) {
+    if (type === 'start') {
+      if (markerStart) map.removeLayer(markerStart);
+      markerStart = L.marker(latlng, { icon: iconStart })
+        .addTo(map)
+        .bindPopup('Inicio');
+      document.getElementById('lat-start').value = latlng.lat.toFixed(6);
+      document.getElementById('lng-start').value = latlng.lng.toFixed(6);
+    } else {
+      if (markerEnd) map.removeLayer(markerEnd);
+      markerEnd = L.marker(latlng, { icon: iconEnd })
+        .addTo(map)
+        .bindPopup('Fim');
+      document.getElementById('lat-end').value = latlng.lat.toFixed(6);
+      document.getElementById('lng-end').value = latlng.lng.toFixed(6);
+    }
+  }
+
+  map.on('click', function(e) {
+    if (clickStep === 'start') {
+      placeMarker(e.latlng, 'start');
+      setStatus('Inicio definido. Clique para marcar o fim.', 'info');
+      clickStep = 'end';
+    } else {
+      placeMarker(e.latlng, 'end');
+      setStatus('Pontos definidos. Clique em Calcular Rota.', 'info');
+      clickStep = 'start';
+    }
+  });
+
+  document.getElementById('btn-route').addEventListener('click', async function() {
+    const latS = parseFloat(document.getElementById('lat-start').value);
+    const lngS = parseFloat(document.getElementById('lng-start').value);
+    const latE = parseFloat(document.getElementById('lat-end').value);
+    const lngE = parseFloat(document.getElementById('lng-end').value);
+
+    if (isNaN(latS) || isNaN(lngS) || isNaN(latE) || isNaN(lngE)) {
+      setStatus('Preencha os quatro campos ou clique no mapa.', 'error');
+      return;
+    }
+
+    placeMarker({ lat: latS, lng: lngS }, 'start');
+    placeMarker({ lat: latE, lng: lngE }, 'end');
+
+    setStatus('Calculando rota...');
+
+    if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+
+    try {
+      const url = `https://router.project-osrm.org/route/v1/driving/${lngS},${latS};${lngE},${latE}?overview=full&geometries=geojson`;
+      const res  = await fetch(url);
+      const data = await res.json();
+
+      if (data.code !== 'Ok' || !data.routes.length) {
+        setStatus('Nao foi possivel calcular a rota.', 'error');
+        return;
+      }
+
+      const route = data.routes[0];
+      const coords = route.geometry.coordinates.map(c => [c[1], c[0]]);
+
+      routeLine = L.polyline(coords, {
+        color: '#22d3ee',
+        weight: 4,
+        opacity: 0.85
+      }).addTo(map);
+
+      map.fitBounds(routeLine.getBounds(), { padding: [40, 40] });
+
+      const dist = (route.distance / 1000).toFixed(2) + ' km';
+      const mins = Math.round(route.duration / 60);
+      const time = mins >= 60
+        ? Math.floor(mins/60) + 'h ' + (mins % 60) + 'min'
+        : mins + ' min';
+
+      document.getElementById('info-dist').textContent = dist;
+      document.getElementById('info-time').textContent = time;
+      document.getElementById('route-info').classList.add('visible');
+
+      setStatus('Rota calculada com sucesso.', 'ok');
+    } catch(err) {
+      setStatus('Erro ao acessar a API de rotas.', 'error');
+    }
+  });
+
+  document.getElementById('btn-clear').addEventListener('click', function() {
+    if (markerStart) { map.removeLayer(markerStart); markerStart = null; }
+    if (markerEnd)   { map.removeLayer(markerEnd);   markerEnd   = null; }
+    if (routeLine)   { map.removeLayer(routeLine);   routeLine   = null; }
+    ['lat-start','lng-start','lat-end','lng-end'].forEach(id => {
+      document.getElementById(id).value = '';
+    });
+    document.getElementById('route-info').classList.remove('visible');
+    setStatus('Mapa limpo. Clique para definir os pontos.', '');
+    clickStep = 'start';
+  });
+</script>
+</body>
+</html>
